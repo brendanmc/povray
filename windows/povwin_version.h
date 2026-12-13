@@ -87,7 +87,7 @@
 //------------------------------------------------------------------------------
 
 #define POVWIN_WINRC_COMPANY_NAME       "Persistence of Vision Raytracer Pty. Ltd."
-#define POVWIN_WINRC_FILE_DESCRIPTION   "Fast render Folio - Test"
+#define POVWIN_WINRC_FILE_DESCRIPTION   "Fast render Folio - Test (build 3: CSG speed-up, 13 Dec 2026)"
 #define POVWIN_WINRC_FILE_VERSION       POV_RAY_FULL_VERSION
 #define POVWIN_WINRC_INTERNAL_NAME      "PVEngine"
 #define POVWIN_WINRC_LEGAL_COPYRIGHT    POV_RAY_COPYRIGHT " All Rights Reserved. This software is licensed under the terms of the GNU Affero General Public License."
