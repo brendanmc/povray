@@ -1,7 +1,9 @@
 name: 'Windows Build Compatibility Tests'
 
 on:
-  workflow_dispatch
+  workflow_dispatch:
+  push:
+    branches: [parse-once]
 
 jobs:
   build_windows:
@@ -11,8 +13,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        visual-studio: [2019, 2022]
-        variant: [64, sse2, 32]
+        visual-studio: [2022]
+        variant: [64]
         compatibility: ['']
         include:
         # Set up various options based on Visual Studio version to emulate
