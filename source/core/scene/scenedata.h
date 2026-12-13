@@ -211,6 +211,15 @@ class SceneData
         bool clocklessAnimation; // TODO - this is support for an experimental feature and may be changed or removed
         vector<Camera> cameras; // TODO - this is support for an experimental feature and may be changed or removed
 
+        /// @name Parse_Once frame file (camera and lights re-read every frame)
+        /// @{
+        UCS2String frameFile;                               ///< Per-frame file name; empty if not used.
+        bool frameFileStaticSaved;                          ///< Whether the main scene's lights are saved below.
+        vector<LightSource *> staticLightSources;           ///< Global light sources of the main scene.
+        vector<LightSource *> staticLightGroupLightSources; ///< Light group light sources of the main scene.
+        vector<ObjectPtr> frameObjects;                     ///< Objects the current frame file added.
+        /// @}
+
         // this is for fractal support
         int Fractal_Iteration_Stack_Length; // TODO - move somewhere else
         int Max_Blob_Components; // TODO - move somewhere else

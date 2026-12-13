@@ -68,7 +68,8 @@ namespace pov
 Scene::Scene(POVMSAddress backendAddr, POVMSAddress frontendAddr, RenderBackend::SceneId sid) :
     sceneData(new BackendSceneData()),
     stopRequsted(false),
-    parserControlThread(nullptr)
+    parserControlThread(nullptr),
+    statisticsFrom(0)
 {
     sceneData->tree = nullptr;
     sceneData->sceneId = sid;
@@ -94,9 +95,21 @@ void Scene::StartParser(POVMS_Object& parseOptions)
 {
     size_t seed = 0; // TODO
 
-    // A scene can only be parsed once
+    // A scene can only be parsed once; with Parse_Once and a frame file, later calls parse just the frame file
     if (parserControlThread == nullptr)
         parserControlThread = Task::NewBoostThread(boost::bind(&Scene::ParserControlThread, this), POV_THREAD_STACK_SIZE);
+    else if (!sceneData->frameFile.empty())
+    {
+        ReadDeclares(parseOptions);
+        statisticsFrom = sceneThreadData.size();
+        sceneThreadData.push_back(dynamic_cast<TraceThreadData *>(parserTasks.AppendTask(new pov_parser::Parser(
+            sceneData, bool(parseOptions.Exist(kPOVAttrib_Clock)), parseOptions.TryGetFloat(kPOVAttrib_Clock, 0.0), seed, true
+            ))));
+        parserTasks.AppendSync();
+        parserTasks.AppendFunction(boost::bind(&Scene::SendStatistics, this, _1));
+        parserTasks.AppendFunction(boost::bind(&Scene::SendDoneMessage, this, _1));
+        return;
+    }
     else
         return;
 
@@ -117,9 +130,14 @@ void Scene::StartParser(POVMS_Object& parseOptions)
 
     sceneData->defaultFileType = parseOptions.TryGetInt(kPOVAttrib_OutputFileType, DEFAULT_OUTPUT_FORMAT); // TODO - should get DEFAULT_OUTPUT_FORMAT from the front-end
     sceneData->clocklessAnimation = parseOptions.TryGetBool(kPOVAttrib_ClocklessAnimation, false); // TODO - experimental code
-    // Parse_Once: collect every camera in the scene so each animation frame can use its own.
     if (parseOptions.TryGetBool(kPOVAttrib_ParseOnce, false))
-        sceneData->clocklessAnimation = true;
+    {
+        // Parse_Once: either a small file with the camera and lights is re-read every frame (with that
+        // frame's clock), or every camera in the scene is collected so each frame can use its own.
+        sceneData->frameFile = parseOptions.TryGetUCS2String(kPOVAttrib_FrameFile, "");
+        if (sceneData->frameFile.empty())
+            sceneData->clocklessAnimation = true;
+    }
 
     sceneData->splitUnions = parseOptions.TryGetBool(kPOVAttrib_SplitUnions, false);
     sceneData->removeBounds = parseOptions.TryGetBool(kPOVAttrib_RemoveBounds, true);
@@ -141,6 +159,53 @@ void Scene::StartParser(POVMS_Object& parseOptions)
     sceneData->bspMissChance = clip<float>(parseOptions.TryGetFloat(kPOVAttrib_BSP_MissChance, 0.0f), 0.0f, 1.0f - EPSILON);
 
     sceneData->realTimeRaytracing = parseOptions.TryGetBool(kPOVAttrib_RealTimeRaytracing, false);
+
+    ReadDeclares(parseOptions);
+
+    // do parsing
+    sceneThreadData.push_back(dynamic_cast<TraceThreadData *>(parserTasks.AppendTask(new pov_parser::Parser(
+        sceneData, bool(parseOptions.Exist(kPOVAttrib_Clock)), parseOptions.TryGetFloat(kPOVAttrib_Clock, 0.0), seed
+        ))));
+
+    // wait for parsing
+    parserTasks.AppendSync();
+
+    // Parse_Once: read the first frame's camera and lights
+    if (!sceneData->frameFile.empty())
+    {
+        sceneThreadData.push_back(dynamic_cast<TraceThreadData *>(parserTasks.AppendTask(new pov_parser::Parser(
+            sceneData, bool(parseOptions.Exist(kPOVAttrib_Clock)), parseOptions.TryGetFloat(kPOVAttrib_Clock, 0.0), seed, true
+            ))));
+        parserTasks.AppendSync();
+    }
+
+    // do bounding - we always call this even if the bounding is turned off
+    // because it also generates object statistics
+    sceneThreadData.push_back(dynamic_cast<TraceThreadData *>(parserTasks.AppendTask(new BoundingTask(
+        sceneData,
+        clip<int>(parseOptions.TryGetInt(kPOVAttrib_BoundingThreshold, DEFAULT_AUTO_BOUNDINGTHRESHOLD),1,SIGNED16_MAX),
+        seed
+        ))));
+
+    // wait for bounding
+    parserTasks.AppendSync();
+
+    // wait for bounding to finish
+    parserTasks.AppendSync();
+
+    // send statistics
+    parserTasks.AppendFunction(boost::bind(&Scene::SendStatistics, this, _1));
+
+    // send done message and compatibility data
+    parserTasks.AppendFunction(boost::bind(&Scene::SendDoneMessage, this, _1));
+}
+
+void Scene::ReadDeclares(POVMS_Object& parseOptions)
+{
+    // start afresh, so per-frame values such as frame_number are updated on every call
+    sceneData->declaredStrings.clear();
+    sceneData->declaredNumbers.clear();
+    sceneData->declaredNotNumeric.clear();
 
     if(parseOptions.Exist(kPOVAttrib_Declare) == true)
     {
@@ -187,34 +252,6 @@ void Scene::StartParser(POVMS_Object& parseOptions)
             }
         }
     }
-
-    // do parsing
-    sceneThreadData.push_back(dynamic_cast<TraceThreadData *>(parserTasks.AppendTask(new pov_parser::Parser(
-        sceneData, bool(parseOptions.Exist(kPOVAttrib_Clock)), parseOptions.TryGetFloat(kPOVAttrib_Clock, 0.0), seed
-        ))));
-
-    // wait for parsing
-    parserTasks.AppendSync();
-
-    // do bounding - we always call this even if the bounding is turned off
-    // because it also generates object statistics
-    sceneThreadData.push_back(dynamic_cast<TraceThreadData *>(parserTasks.AppendTask(new BoundingTask(
-        sceneData,
-        clip<int>(parseOptions.TryGetInt(kPOVAttrib_BoundingThreshold, DEFAULT_AUTO_BOUNDINGTHRESHOLD),1,SIGNED16_MAX),
-        seed
-        ))));
-
-    // wait for bounding
-    parserTasks.AppendSync();
-
-    // wait for bounding to finish
-    parserTasks.AppendSync();
-
-    // send statistics
-    parserTasks.AppendFunction(boost::bind(&Scene::SendStatistics, this, _1));
-
-    // send done message and compatibility data
-    parserTasks.AppendFunction(boost::bind(&Scene::SendDoneMessage, this, _1));
 }
 
 void Scene::StopParser()
@@ -273,7 +310,7 @@ void Scene::GetStatistics(POVMS_Object& parserStats)
 
     TimeData timeData[TraceThreadData::kMaxTimeType];
 
-    for(vector<TraceThreadData *>::iterator i(sceneThreadData.begin()); i != sceneThreadData.end(); i++)
+    for(vector<TraceThreadData *>::iterator i(sceneThreadData.begin() + statisticsFrom); i != sceneThreadData.end(); i++)
     {
         timeData[(*i)->timeType].realTime = max(timeData[(*i)->timeType].realTime, (*i)->realTime);
         if ((*i)->cpuTime >= 0)

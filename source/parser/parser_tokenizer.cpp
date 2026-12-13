@@ -98,11 +98,14 @@ void Parser::Initialize_Tokenizer()
 
     pre_init_tokenizer ();
 
-    rfile = Locate_File(sceneData->inputFile.c_str(),POV_File_Text_POV,actualFileName,true);
+    // Parse_Once: the per-frame file is read in place of the main scene file
+    const UCS2String& inputName = (frameFileMode ? sceneData->frameFile : sceneData->inputFile);
+    rfile = Locate_File(inputName.c_str(),POV_File_Text_POV,actualFileName,true);
     if (rfile != nullptr)
     {
-        Input_File->In_File = new IBufferedTextStream(sceneData->inputFile.c_str(), rfile);
-        sceneData->inputFile = actualFileName;
+        Input_File->In_File = new IBufferedTextStream(inputName.c_str(), rfile);
+        if (!frameFileMode)
+            sceneData->inputFile = actualFileName;
     }
 
     if (Input_File->In_File == nullptr)

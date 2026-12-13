@@ -611,7 +611,7 @@ VirtualFrontEnd::VirtualFrontEnd(vfeSession& session, POVMSContext ctx, POVMSAdd
   consoleResult = nullptr;
   displayResult = nullptr;
   m_PauseRequested = m_PausedAfterFrame = false;
-  m_ParseOnce = m_SceneKept = false;
+  m_ParseOnce = m_SceneKept = m_FrameFile = false;
   m_SharedBufferWarned = false;
   renderFrontend.ConnectToBackend(backendAddress, msg, result, console);
 }
@@ -635,7 +635,7 @@ bool VirtualFrontEnd::Start(POVMS_Object& opts)
   m_Session->Clear();
   animationProcessing.reset() ;
   m_PauseRequested = m_PausedAfterFrame = false;
-  m_ParseOnce = m_SceneKept = false;
+  m_ParseOnce = m_SceneKept = m_FrameFile = false;
   m_PostPauseState = kReady;
   renderFrontend.StartJob();
 
@@ -757,6 +757,7 @@ bool VirtualFrontEnd::Start(POVMS_Object& opts)
     animationProcessing = shared_ptr<AnimationProcessing> (new AnimationProcessing (opts)) ;
     options = animationProcessing->GetFrameRenderOptions () ;
     m_ParseOnce = opts.TryGetBool(kPOVAttrib_ParseOnce, false);
+    m_FrameFile = m_ParseOnce && !opts.TryGetUCS2String(kPOVAttrib_FrameFile, "").empty();
   }
 
   state = kStarting;
@@ -1005,7 +1006,7 @@ State VirtualFrontEnd::Process()
             int frameId = animationProcessing->GetNominalFrameNumber();
             int frame = animationProcessing->GetRunningFrameNumber();
             options = animationProcessing->GetFrameRenderOptions ();
-            if (m_ParseOnce)
+            if (m_ParseOnce && !m_FrameFile)
               options.SetInt(kPOVAttrib_FrameCameraIndex, frameId - animationProcessing->GetInitialFrame());
             if (m_Session->OutputToFileSet())
             {
@@ -1112,9 +1113,21 @@ State VirtualFrontEnd::Process()
       }
 
       // Parse_Once: the scene parsed for the first frame is still open, so skip straight to
-      // creating a new view of it (kParsing sees Scene_Ready and starts the render).
+      // creating a new view of it (kParsing sees Scene_Ready and starts the render). With a
+      // frame file, that file is parsed first, with this frame's clock.
       if (m_SceneKept)
       {
+        if (m_FrameFile)
+        {
+          try { renderFrontend.StartParser(sceneId, options); }
+          catch(pov_base::Exception& e)
+          {
+            m_Session->SetFailed();
+            m_Session->AppendErrorMessage (e.what()) ;
+            m_Session->AppendStatusMessage (e.what()) ;
+            return state = kFailed;
+          }
+        }
         if (m_PauseRequested)
         {
           m_PostPauseState = kParsing;

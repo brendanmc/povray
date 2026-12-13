@@ -616,7 +616,12 @@ void vfeSession::WorkerThread()
           if (m_RenderCancelRequested == true || m_RequestFlag != rqNoRequest || m_WorkerThreadShutdownRequest == true)
             break ;
         }
-        ProcessFrontend () ;
+        // Keep stepping the frontend state machine while it advances on its own (e.g. writing the
+        // image, moving to the next frame, starting the next view). Without this, every such step
+        // waited for the 50 ms POVMS receive timeout above, adding about 0.25 s per animation frame.
+        for (int steps = 0; ProcessFrontend () && steps < 32; steps++)
+          if (m_RenderCancelRequested == true || m_RequestFlag != rqNoRequest || m_WorkerThreadShutdownRequest == true)
+            break ;
         if (m_RenderCancelRequested)
         {
           POV_LONG ts = GetTimestamp() + 2500;

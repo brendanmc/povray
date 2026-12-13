@@ -399,6 +399,7 @@ namespace vfe
       bool m_PauseRequested;
       bool m_ParseOnce;   ///< Parse_Once: render every animation frame from a single parse.
       bool m_SceneKept;   ///< Parse_Once: the parsed scene is kept open for the next frame.
+      bool m_FrameFile;   ///< Parse_Once: a small camera/lights file is re-read every frame.
       bool m_SharedBufferWarned;
       State m_PostPauseState;
   };

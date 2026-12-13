@@ -148,12 +148,13 @@ const DBL INFINITE_VOLUME = BOUND_HUGE;
 *
 ******************************************************************************/
 
-Parser::Parser(shared_ptr<BackendSceneData> sd, bool useclk, DBL clk, size_t seed) :
+Parser::Parser(shared_ptr<BackendSceneData> sd, bool useclk, DBL clk, size_t seed, bool frameFile) :
     SceneTask(new TraceThreadData(sd, seed), boost::bind(&Parser::SendFatalError, this, _1), "Parse", sd),
     backendSceneData(sd),
     sceneData(sd),
     clockValue(clk),
     useClock(useclk),
+    frameFileMode(frameFile),
     mpFunctionVM(new FunctionVM),
     fnVMContext(new FPUContext(mpFunctionVM.get(), GetParserDataPtr())),
     Destroying_Frame(false),
@@ -172,7 +173,18 @@ Parser::Parser(shared_ptr<BackendSceneData> sd, bool useclk, DBL clk, size_t see
     if (sceneData->realTimeRaytracing)
         mBetaFeatureFlags.realTimeRaytracing = true;
 
-    sceneData->functionContextFactory = mpFunctionVM;
+    // Parse_Once frame file: the kept scene's functions belong to the first parse's virtual machine,
+    // so keep that one for rendering.
+    if (!frameFileMode || (sceneData->functionContextFactory == nullptr))
+        sceneData->functionContextFactory = mpFunctionVM;
+}
+
+void Parser::FrameFileForbids(const char *what)
+{
+    if (frameFileMode)
+        Error("Parse_Once frame file: '%s' is not allowed here. The frame file may only contain a camera,"
+              " light_source statements (without looks_like) and directives such as #declare, #include"
+              " and #macro. Put '%s' in the main scene file.", what, what);
 }
 
 Parser::~Parser()
@@ -313,6 +325,23 @@ void Parser::Run()
     {
         Init_Random_Generators();
 
+        if (frameFileMode)
+        {
+            // Parse_Once frame file: drop the light sources the previous frame's file added, keeping the
+            // ones from the main scene, which are remembered the first time round.
+            if (!sceneData->frameFileStaticSaved)
+            {
+                sceneData->staticLightSources = sceneData->lightSources;
+                sceneData->staticLightGroupLightSources = sceneData->lightGroupLightSources;
+                sceneData->frameFileStaticSaved = true;
+            }
+            sceneData->lightSources = sceneData->staticLightSources;
+            sceneData->lightGroupLightSources = sceneData->staticLightGroupLightSources;
+            for (vector<ObjectPtr>::iterator i = sceneData->frameObjects.begin(); i != sceneData->frameObjects.end(); ++i)
+                Destroy_Object(*i);
+            sceneData->frameObjects.clear();
+        }
+
         Initialize_Tokenizer();
 
         Default_Texture = Create_Texture ();
@@ -331,7 +360,10 @@ void Parser::Run()
         LValue_Ok = false;
         parsingVersionDirective = false;
 
-        Frame_Init ();
+        if (frameFileMode)
+            Destroying_Frame = false; // keep the main scene's camera, lights, fog and so on
+        else
+            Frame_Init ();
 
         for(SceneData::DeclaredStringsMap::const_iterator i(sceneData->declaredStrings.begin()); i != sceneData->declaredStrings.end(); i++)
         {
@@ -422,6 +454,13 @@ void Parser::Run()
             // other exceptions are OK to re-throw here (in particular, Error/ErrorAt will throw one)
             throw;
         }
+    }
+
+    if (frameFileMode)
+    {
+        // the rest only applies to a whole scene
+        Cleanup();
+        return;
     }
 
     // validate scene contents
@@ -7158,12 +7197,14 @@ void Parser::Parse_Frame ()
     {
         EXPECT
             CASE (RAINBOW_TOKEN)
+                FrameFileForbids("rainbow");
                 Local_Rainbow = Parse_Rainbow();
                 Local_Rainbow->Next = sceneData->rainbow;
                 sceneData->rainbow = Local_Rainbow;
             END_CASE
 
             CASE (SKYSPHERE_TOKEN)
+                FrameFileForbids("sky_sphere");
                 Local_Skysphere = Parse_Skysphere();
                 if (sceneData->skysphere != nullptr)
                 {
@@ -7178,16 +7219,19 @@ void Parser::Parse_Frame ()
             END_CASE
 
             CASE (FOG_TOKEN)
+                FrameFileForbids("fog");
                 Local_Fog = Parse_Fog();
                 Local_Fog->Next = sceneData->fog;
                 sceneData->fog = Local_Fog;
             END_CASE
 
             CASE (MEDIA_TOKEN)
+                FrameFileForbids("media");
                 Parse_Media(sceneData->atmosphere);
             END_CASE
 
             CASE (BACKGROUND_TOKEN)
+                FrameFileForbids("background");
                 Parse_Begin();
                 Parse_Colour (sceneData->backgroundColour);
                 if (sceneData->EffectiveLanguageVersion() < 370)
@@ -7255,6 +7299,7 @@ void Parser::Parse_Frame ()
             END_CASE
 
             CASE (MAX_TRACE_LEVEL_TOKEN)
+                FrameFileForbids("max_trace_level");
                 if (sceneData->EffectiveLanguageVersion() >= 350)
                 {
                     PossibleError("'max_trace_level' should be in global_settings block.\n"
@@ -7287,6 +7332,7 @@ void Parser::Parse_Frame ()
             END_CASE
 
             CASE (GLOBAL_SETTINGS_TOKEN)
+                FrameFileForbids("global_settings");
                 Parse_Global_Settings();
             END_CASE
 
@@ -7295,8 +7341,25 @@ void Parser::Parse_Frame ()
                 Object = Parse_Object();
                 if (Object == nullptr)
                     Expectation_Error ("object or directive");
-                Post_Process (Object, nullptr);
-                Link_To_Frame (Object);
+                if (frameFileMode)
+                {
+                    // Parse_Once frame file: only plain light sources, which need no bounding; they are
+                    // removed again before the next frame's file is parsed.
+                    LightSource *light = dynamic_cast<LightSource *>(Object);
+                    if ((light == nullptr) || !light->children.empty() || (Object->Type & LIGHT_GROUP_OBJECT) ||
+                        (light->Projected_Through_Object != nullptr))
+                    {
+                        sceneData->frameObjects.push_back(Object);
+                        FrameFileForbids(light == nullptr ? "objects other than light_source" : "looks_like or projected_through");
+                    }
+                    Post_Process (Object, nullptr);
+                    sceneData->frameObjects.push_back(Object);
+                }
+                else
+                {
+                    Post_Process (Object, nullptr);
+                    Link_To_Frame (Object);
+                }
             END_CASE
         END_EXPECT
     }

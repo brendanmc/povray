@@ -347,7 +347,8 @@ class Parser : public SceneTask
         };
 
         // constructor
-        Parser(shared_ptr<BackendSceneData> sd, bool useclock, DBL clock, size_t seed);
+        /// @param frameFile    Parse_Once: parse the per-frame file (camera and lights) into the already parsed scene.
+        Parser(shared_ptr<BackendSceneData> sd, bool useclock, DBL clock, size_t seed, bool frameFile = false);
 
         ~Parser();
 
@@ -592,6 +593,8 @@ class Parser : public SceneTask
 
         DBL clockValue;
         bool useClock;
+        bool frameFileMode; ///< Parse_Once: parsing the per-frame file into the kept scene.
+        void FrameFileForbids(const char *what);
 
         // parse.h/parse.cpp
         bool Not_In_Default;

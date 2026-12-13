@@ -102,6 +102,8 @@ SceneData::SceneData() :
     removeBounds = true;
 
     tree = nullptr;
+
+    frameFileStaticSaved = false;
 }
 
 SceneData::~SceneData()
@@ -128,6 +130,7 @@ SceneData::~SceneData()
     // TODO: perhaps ObjectBase::~ObjectBase would be a better place
     //       to handle cleanup of individual objects ?
     Destroy_Object(objects);
+    Destroy_Object(frameObjects);
 
     if (tree != nullptr)
         delete tree;

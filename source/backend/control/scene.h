@@ -184,6 +184,10 @@ class Scene
         TaskQueue parserTasks;
         /// scene thread data (e.g. statistics)
         vector<TraceThreadData *> sceneThreadData;
+        /// Parse_Once frame file: statistics cover only the thread data from this index on (this frame's parse).
+        size_t statisticsFrom;
+        /// Copy the `Declare` options (including clock-related ones such as frame_number) into the scene data.
+        void ReadDeclares(POVMS_Object& parseOptions);
         /// scene data
         shared_ptr<BackendSceneData> sceneData;
         /// stop request flag

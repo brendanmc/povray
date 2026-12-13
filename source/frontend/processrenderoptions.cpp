@@ -183,6 +183,7 @@ struct ProcessOptions::INI_Parser_Table RenderOptions_INI_Table[] =
 
     { "Palette",             kPOVAttrib_Palette,            kUseSpecialHandler },
     { "Parse_Once",          kPOVAttrib_ParseOnce,          kPOVMSType_Bool },
+    { "Parse_Once_Frame_File", kPOVAttrib_FrameFile,        kPOVMSType_UCS2String },
     { "Pause_When_Done",     kPOVAttrib_PauseWhenDone,      kPOVMSType_Bool },
     { "Post_Frame_Command",  kPOVAttrib_PostFrameCommand,   kUseSpecialHandler },
     { "Post_Frame_Return",   kPOVAttrib_PostFrameCommand,   kUseSpecialHandler },

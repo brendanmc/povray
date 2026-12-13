@@ -869,15 +869,22 @@ void View::StartRender(POVMS_Object& renderOptions)
         viewData.camera = viewData.GetSceneData()->parsedCamera;
 
         // Parse_Once: pick this frame's camera from the cameras collected during the single parse.
-        if (renderOptions.Exist(kPOVAttrib_FrameCameraIndex) && viewData.GetSceneData()->clocklessAnimation)
+        // (The parser turns clocklessAnimation off when it found fewer than two cameras; the first frame can
+        // then use the one parsed camera, but any later frame would only repeat it.)
+        if (renderOptions.Exist(kPOVAttrib_FrameCameraIndex))
         {
             const vector<Camera>& cameras = viewData.GetSceneData()->cameras;
             POVMSInt index = renderOptions.GetInt(kPOVAttrib_FrameCameraIndex);
-            if ((index < 0) || (size_t(index) >= cameras.size()))
+            if (viewData.GetSceneData()->clocklessAnimation && (index >= 0) && (size_t(index) < cameras.size()))
+                viewData.camera = cameras[index];
+            else if (index != 0)
                 throw POV_EXCEPTION(kParamErr, "Parse_Once: the scene declares " + std::to_string(cameras.size()) +
                                                " camera(s), but this frame needs camera number " + std::to_string(index + 1) +
-                                               ". Declare one camera per frame, e.g. in a #for loop from initial_frame to final_frame.");
-            viewData.camera = cameras[index];
+                                               ". With Parse_Once the scene is read only once, so 'clock' keeps the first"
+                                               " frame's value and a camera moved with 'clock' would not move. Either declare"
+                                               " one camera per frame (e.g. in a #for loop from initial_frame to final_frame),"
+                                               " or put the camera and lights in a separate file and name it with"
+                                               " Parse_Once_Frame_File=..., which is re-read every frame with that frame's clock.");
         }
     }
     else // INCOMPLETE EXPERIMENTAL [trf]

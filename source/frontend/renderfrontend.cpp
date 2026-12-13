@@ -446,7 +446,9 @@ void RenderFrontendBase::CloseScene(SceneData& shd, SceneId sid)
 
 void RenderFrontendBase::StartParser(SceneData& shd, SceneId sid, POVMS_Object& obj)
 {
-    if(shd.state != SceneData::Scene_Created)
+    // Parse_Once with a frame file: a parsed scene is parsed again, reading just the frame file
+    bool frameReparse = (shd.state == SceneData::Scene_Ready) && obj.TryGetBool(kPOVAttrib_ParseOnce, false) && obj.Exist(kPOVAttrib_FrameFile);
+    if((shd.state != SceneData::Scene_Created) && !frameReparse)
         throw POV_EXCEPTION_CODE(kNotNowErr);
 
     POVMS_Message msg(obj, kPOVMsgClass_SceneControl, kPOVMsgIdent_StartParser);

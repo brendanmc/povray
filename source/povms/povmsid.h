@@ -376,6 +376,7 @@ enum
     kPOVAttrib_RealTimeRaytracing    = 'RTRa',
     kPOVAttrib_ParseOnce             = 'PrsO', ///< Parse the scene once and render every animation frame from it.
     kPOVAttrib_FrameCameraIndex      = 'FCaI', ///< Index into the parsed camera list for this frame (with ParseOnce).
+    kPOVAttrib_FrameFile             = 'PoFF', ///< ParseOnce: file with the camera and lights, re-read every frame with that frame's clock.
     kPOVAttrib_Version               = 'Vers',
 
     // options handled by view/renderer
