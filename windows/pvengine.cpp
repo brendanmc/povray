@@ -732,8 +732,12 @@ void PrintRenderTimes (int Finished, int NormalCompletion)
   CPUTimeTotal = UserTimeTotal + KernelTimeTotal ;
   ClockTimeEnd = clock () ;
   ClockTimeTotal = ClockTimeEnd - ClockTimeStart - STT ;
-  if (ClockTimeTotal >= CLOCKS_PER_SEC)
-    status_printf (StatusPPS, PPS_String (PixelsRendered, ClockTimeTotal / CLOCKS_PER_SEC)) ;
+  // PixelsRendered counts the current frame only, so divide by the time spent rendering this frame
+  // (the session restarts that clock when each frame starts rendering). Using the time since the
+  // whole render started made the figure drop further with every frame of an animation.
+  POV_LONG frameRenderMs = GetSession().GetElapsedTime();
+  if (frameRenderMs >= 1000)
+    status_printf (StatusPPS, PPS_String (PixelsRendered, (unsigned) (frameRenderMs / 1000))) ;
   say_status_message (StatusRendertime, get_elapsed_time (ClockTimeTotal / CLOCKS_PER_SEC)) ;
   if (IsWNT != 0 && Finished != 0)
   {
@@ -1894,7 +1898,6 @@ void ShowIsPaused(void)
   if (GetSession().BackendFailed() == false && rendersleep == false)
   {
     SleepTimeStart = clock () ;
-    status_printf (StatusPPS, PPS_String (GetSession().GetPixelsRendered(), ClockTimeTotal / CLOCKS_PER_SEC)) ;
     say_status_message (StatusPPS, "PAUSED") ;
     rendersleep = true ;
     SendMessage (toolbar_window, TB_CHECKBUTTON, (WPARAM) CM_RENDERSLEEP, MAKELONG (1, 0)) ;
