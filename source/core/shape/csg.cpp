@@ -63,6 +63,54 @@ namespace pov
 
 
 
+/// Ray versus bounding box test for the children of a CSG object.
+///
+/// The top level of the scene skips any object whose bounding box a ray misses, but the children of a
+/// CSG object used to be intersected one by one regardless. A union, merge or difference with
+/// thousands of parts (a building made of stones, mouldings and window cut-outs) therefore cost
+/// thousands of intersection tests for every ray that got near it. A ray that misses a child's
+/// bounding box cannot hit the child, so skipping it does not change the result.
+class ChildBBoxTest
+{
+    public:
+        explicit ChildBBoxTest(const Ray& ray) : origin(ray.Origin), direction(ray.GetDirection()) {}
+        bool MayHit(ConstObjectPtr obj) const
+        {
+            // Slab test in double precision on a slightly enlarged box, so that a hit grazing the box,
+            // or a ray starting on the object's surface, is never culled.
+            DBL tmin = -HUGE_VAL;
+            DBL tmax = HUGE_VAL;
+            for (int i = 0; i < 3; i++)
+            {
+                DBL lo = obj->BBox.lowerLeft[i];
+                DBL hi = lo + DBL(obj->BBox.size[i]);
+                DBL pad = 1.0e-5 * (fabs(lo) + fabs(hi)) + 1.0e-6;
+                lo -= pad;
+                hi += pad;
+                if (direction[i] == 0.0)
+                {
+                    if ((origin[i] < lo) || (origin[i] > hi))
+                        return false;
+                }
+                else
+                {
+                    DBL t1 = (lo - origin[i]) / direction[i];
+                    DBL t2 = (hi - origin[i]) / direction[i];
+                    if (t1 > t2)
+                        std::swap(t1, t2);
+                    if (t1 > tmin) tmin = t1;
+                    if (t2 < tmax) tmax = t2;
+                    if (tmin > tmax)
+                        return false;
+                }
+            }
+            return (tmax >= 0.0);
+        }
+    private:
+        Vector3d origin;
+        Vector3d direction;
+};
+
 inline bool Test_Ray_Flags(const Ray& ray, ConstObjectPtr obj)
 {
     // CJC 2005 if ray is primary ray ignore NO_IMAGE_FLAG to support the trace() SDL function
@@ -117,6 +165,8 @@ bool CSGUnion::All_Intersections(const Ray& ray, IStack& Depth_Stack, TraceThrea
 
     Thread->Stats()[Ray_CSG_Union_Tests]++;
 
+    const ChildBBoxTest bboxTest(ray);
+
     Found = false;
 
     // Use shortcut if no clip.
@@ -127,7 +177,7 @@ bool CSGUnion::All_Intersections(const Ray& ray, IStack& Depth_Stack, TraceThrea
         {
             if(Test_Ray_Flags(ray, (*Current_Sib))) // TODO CLARIFY - why does CSGUnion use Test_Ray_Flags(), while CSGMerge uses Test_Ray_Flags_Shadow(), and CSGIntersection uses neither?
             {
-                if((*Current_Sib)->Bound.empty() == true || Ray_In_Bound(ray, (*Current_Sib)->Bound, Thread))
+                if(bboxTest.MayHit(*Current_Sib) && ((*Current_Sib)->Bound.empty() == true || Ray_In_Bound(ray, (*Current_Sib)->Bound, Thread)))
                 {
                     if((*Current_Sib)->All_Intersections(ray, Depth_Stack, Thread))
                         Found = true;
@@ -144,7 +194,7 @@ bool CSGUnion::All_Intersections(const Ray& ray, IStack& Depth_Stack, TraceThrea
         {
             if(Test_Ray_Flags(ray, (*Current_Sib))) // TODO CLARIFY - why does CSGUnion use Test_Ray_Flags(), while CSGMerge uses Test_Ray_Flags_Shadow(), and CSGIntersection uses neither?
             {
-                if((*Current_Sib)->Bound.empty() == true || Ray_In_Bound(ray, (*Current_Sib)->Bound, Thread))
+                if(bboxTest.MayHit(*Current_Sib) && ((*Current_Sib)->Bound.empty() == true || Ray_In_Bound(ray, (*Current_Sib)->Bound, Thread)))
                 {
                     if((*Current_Sib)->All_Intersections (ray, Local_Stack, Thread))
                     {
@@ -210,11 +260,16 @@ bool CSGIntersection::All_Intersections(const Ray& ray, IStack& Depth_Stack, Tra
 
     Thread->Stats()[Ray_CSG_Intersection_Tests]++;
 
+    const ChildBBoxTest bboxTest(ray);
+
     Found = false;
 
     for(vector<ObjectPtr>::const_iterator Current_Sib = children.begin(); Current_Sib != children.end(); Current_Sib++)
     {
-        if ((*Current_Sib)->Bound.empty() == true || Ray_In_Bound(ray, (*Current_Sib)->Bound, Thread))
+        // (A quadric's bounding box here only covers the part inside the other children, so its hits
+        // elsewhere are still needed for identical results; it is not culled.)
+        if ((bboxTest.MayHit(*Current_Sib) || (dynamic_cast<Quadric *>(*Current_Sib) != nullptr)) &&
+            ((*Current_Sib)->Bound.empty() == true || Ray_In_Bound(ray, (*Current_Sib)->Bound, Thread)))
         {
             if((*Current_Sib)->All_Intersections(ray, Local_Stack, Thread))
             {
@@ -299,6 +354,8 @@ bool CSGMerge::All_Intersections(const Ray& ray, IStack& Depth_Stack, TraceThrea
 
     Thread->Stats()[Ray_CSG_Merge_Tests]++;
 
+    const ChildBBoxTest bboxTest(ray);
+
     Found = false;
 
     // FIXME - though the name is misleading, the OPTIMISE_SHADOW_TEST flag can be used to
@@ -311,7 +368,7 @@ bool CSGMerge::All_Intersections(const Ray& ray, IStack& Depth_Stack, TraceThrea
     {
         if ( Test_Ray_Flags_Shadow(ray, (*Sib1)) )// TODO CLARIFY - why does CSGUnion use Test_Ray_Flags(), while CSGMerge uses Test_Ray_Flags_Shadow(), and CSGIntersection uses neither?
         {
-            if ((*Sib1)->Bound.empty() == true || Ray_In_Bound (ray, (*Sib1)->Bound, Thread))
+            if (bboxTest.MayHit(*Sib1) && ((*Sib1)->Bound.empty() == true || Ray_In_Bound (ray, (*Sib1)->Bound, Thread)))
             {
                 if ((*Sib1)->All_Intersections (ray, Local_Stack, Thread))
                 {
