@@ -1,0 +1,53 @@
+name: 'Folio Windows Release'
+
+# Builds the Windows binary of the custom "Fast render Folio" build and publishes it as a
+# GitHub pre-release, so it can be downloaded from a stable link (and checked) without
+# going through workflow artifacts.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ 'claude/project-thread-06hsyj', 'parse-once' ]
+    paths-ignore:
+      - '*.md'
+      - 'doc/**'
+      - 'distribution/**'
+
+permissions:
+  contents: write
+
+jobs:
+  build_windows_release:
+    name: 'Windows Build and Release'
+    runs-on: windows-2022
+    steps:
+    - name: 'Check out Repository'
+      uses: actions/checkout@v7
+
+    - name: 'Add MSBuild to PATH'
+      uses: microsoft/setup-msbuild@v3
+
+    - name: 'Build'
+      uses: ./.github/actions/windows_build
+      with:
+        pov-ray-build-id: folio${{github.run_number}}
+        solution: vs2015
+        configuration: Release
+        platform: x64
+        toolset: v143
+        msbuild-options: '/p:WindowsTargetPlatformVersion=10.0.19041.0'
+
+    - name: 'Publish Pre-release'
+      shell: pwsh
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        $sha = "${{ github.sha }}".Substring(0, 8)
+        $tag = "folio-build-${{ github.run_number }}"
+        $exe = Get-ChildItem windows/vs2015/bin*/*.exe | Select-Object -First 1
+        $out = "FastRenderFolio-$tag-$sha.exe"
+        Copy-Item $exe.FullName $out
+        $hash = (Get-FileHash $out -Algorithm SHA256).Hash
+        gh release create $tag $out --prerelease --target "${{ github.sha }}" `
+          --title "Fast render Folio $tag ($sha)" `
+          --notes "Windows x64 build of commit ${{ github.sha }} (branch ${{ github.ref_name }}). Built from $($exe.Name). SHA-256: $hash"
