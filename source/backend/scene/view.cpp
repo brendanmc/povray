@@ -865,7 +865,21 @@ void View::StartRender(POVMS_Object& renderOptions)
 
     // camera changes without parsing
     if(renderOptions.Exist(kPOVAttrib_SceneCamera) == false)
+    {
         viewData.camera = viewData.GetSceneData()->parsedCamera;
+
+        // Parse_Once: pick this frame's camera from the cameras collected during the single parse.
+        if (renderOptions.Exist(kPOVAttrib_FrameCameraIndex) && viewData.GetSceneData()->clocklessAnimation)
+        {
+            const vector<Camera>& cameras = viewData.GetSceneData()->cameras;
+            POVMSInt index = renderOptions.GetInt(kPOVAttrib_FrameCameraIndex);
+            if ((index < 0) || (size_t(index) >= cameras.size()))
+                throw POV_EXCEPTION(kParamErr, "Parse_Once: the scene declares " + std::to_string(cameras.size()) +
+                                               " camera(s), but this frame needs camera number " + std::to_string(index + 1) +
+                                               ". Declare one camera per frame, e.g. in a #for loop from initial_frame to final_frame.");
+            viewData.camera = cameras[index];
+        }
+    }
     else // INCOMPLETE EXPERIMENTAL [trf]
     {
         POVMS_Object camera;
@@ -1002,7 +1016,11 @@ void View::StartRender(POVMS_Object& renderOptions)
         renderTasks.AppendSync();
     }
     */
-    if(viewData.GetSceneData()->photonSettings.photonsEnabled)
+    // Parse_Once: photon maps live in the shared scene data and do not depend on the camera, so a
+    // later frame rendered from the same parsed scene reuses them instead of shooting and merging again.
+    bool photonsAlreadyBuilt = (viewData.GetSceneData()->surfacePhotonMap.numPhotons > 0) ||
+                               (viewData.GetSceneData()->mediaPhotonMap.numPhotons > 0);
+    if(viewData.GetSceneData()->photonSettings.photonsEnabled && !photonsAlreadyBuilt)
     {
         if (!viewData.GetSceneData()->photonSettings.fileName.empty() && viewData.GetSceneData()->photonSettings.loadFile)
         {

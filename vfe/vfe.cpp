@@ -611,6 +611,7 @@ VirtualFrontEnd::VirtualFrontEnd(vfeSession& session, POVMSContext ctx, POVMSAdd
   consoleResult = nullptr;
   displayResult = nullptr;
   m_PauseRequested = m_PausedAfterFrame = false;
+  m_ParseOnce = m_SceneKept = false;
   m_SharedBufferWarned = false;
   renderFrontend.ConnectToBackend(backendAddress, msg, result, console);
 }
@@ -634,6 +635,7 @@ bool VirtualFrontEnd::Start(POVMS_Object& opts)
   m_Session->Clear();
   animationProcessing.reset() ;
   m_PauseRequested = m_PausedAfterFrame = false;
+  m_ParseOnce = m_SceneKept = false;
   m_PostPauseState = kReady;
   renderFrontend.StartJob();
 
@@ -754,6 +756,7 @@ bool VirtualFrontEnd::Start(POVMS_Object& opts)
       imageProcessing = shared_ptr<ImageProcessing> (new ImageProcessing (opts)) ;
     animationProcessing = shared_ptr<AnimationProcessing> (new AnimationProcessing (opts)) ;
     options = animationProcessing->GetFrameRenderOptions () ;
+    m_ParseOnce = opts.TryGetBool(kPOVAttrib_ParseOnce, false);
   }
 
   state = kStarting;
@@ -1002,6 +1005,8 @@ State VirtualFrontEnd::Process()
             int frameId = animationProcessing->GetNominalFrameNumber();
             int frame = animationProcessing->GetRunningFrameNumber();
             options = animationProcessing->GetFrameRenderOptions ();
+            if (m_ParseOnce)
+              options.SetInt(kPOVAttrib_FrameCameraIndex, frameId - animationProcessing->GetInitialFrame());
             if (m_Session->OutputToFileSet())
             {
               filename = imageProcessing->GetOutputFilename (options, frameId, animationProcessing->GetFrameNumberDigits());
@@ -1106,6 +1111,19 @@ State VirtualFrontEnd::Process()
         }
       }
 
+      // Parse_Once: the scene parsed for the first frame is still open, so skip straight to
+      // creating a new view of it (kParsing sees Scene_Ready and starts the render).
+      if (m_SceneKept)
+      {
+        if (m_PauseRequested)
+        {
+          m_PostPauseState = kParsing;
+          m_PauseRequested = false;
+          return state = kPostShelloutPause;
+        }
+        return state = kParsing;
+      }
+
       // now set up the scene in preparation for parsing, then start the parser
       try { sceneId = renderFrontend.CreateScene(backendAddress, options, boost::bind(&vfe::VirtualFrontEnd::CreateConsole, this)); }
       catch(pov_base::Exception& e)
@@ -1146,6 +1164,8 @@ State VirtualFrontEnd::Process()
           return state = kStopping;
 
         case SceneData::Scene_Ready:
+          if (m_ParseOnce)
+            m_SceneKept = true;
           if (state == kPausedParsing)
           {
             // it's possible for the parser to transition to Scene_Ready after a successful pause request.
@@ -1181,8 +1201,11 @@ State VirtualFrontEnd::Process()
               CloseSharedDisplayBuffer();
               try { renderFrontend.CloseView(viewId); }
               catch (pov_base::Exception&) { /* Ignore any error here! */ }
-              try { renderFrontend.CloseScene(sceneId); }
-              catch (pov_base::Exception&) { /* Ignore any error here! */ }
+              if (!m_SceneKept)
+              {
+                try { renderFrontend.CloseScene(sceneId); }
+                catch (pov_base::Exception&) { /* Ignore any error here! */ }
+              }
 
               if ((animationProcessing != nullptr) && (animationProcessing->MoreFrames() == true))
               {
@@ -1323,8 +1346,11 @@ State VirtualFrontEnd::Process()
        */
       try { renderFrontend.CloseView(viewId); }
       catch (pov_base::Exception&) { /* Ignore any error here! */ }
-      try { renderFrontend.CloseScene(sceneId); }
-      catch (pov_base::Exception&) { /* Ignore any error here! */ }
+      if (!m_SceneKept)
+      {
+        try { renderFrontend.CloseScene(sceneId); }
+        catch (pov_base::Exception&) { /* Ignore any error here! */ }
+      }
       animationProcessing->ComputeNextFrame();
       if (m_Session->GetPauseWhenDone())
       {
@@ -1369,6 +1395,7 @@ State VirtualFrontEnd::Process()
       catch (pov_base::Exception&) { /* Ignore any error here! */ }
       try { renderFrontend.CloseScene(sceneId); }
       catch (pov_base::Exception&) { /* Ignore any error here! */ }
+      m_SceneKept = false;
       animationProcessing.reset();
       imageProcessing.reset();
 

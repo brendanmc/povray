@@ -397,6 +397,8 @@ namespace vfe
       vfePlatformBase m_PlatformBase;
       bool m_PausedAfterFrame;
       bool m_PauseRequested;
+      bool m_ParseOnce;   ///< Parse_Once: render every animation frame from a single parse.
+      bool m_SceneKept;   ///< Parse_Once: the parsed scene is kept open for the next frame.
       bool m_SharedBufferWarned;
       State m_PostPauseState;
   };

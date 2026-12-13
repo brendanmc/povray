@@ -374,6 +374,8 @@ enum
     kPOVAttrib_Clock                 = 'Clck',
     kPOVAttrib_ClocklessAnimation    = 'Ckla',
     kPOVAttrib_RealTimeRaytracing    = 'RTRa',
+    kPOVAttrib_ParseOnce             = 'PrsO', ///< Parse the scene once and render every animation frame from it.
+    kPOVAttrib_FrameCameraIndex      = 'FCaI', ///< Index into the parsed camera list for this frame (with ParseOnce).
     kPOVAttrib_Version               = 'Vers',
 
     // options handled by view/renderer

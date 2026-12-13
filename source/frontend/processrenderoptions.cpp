@@ -182,6 +182,7 @@ struct ProcessOptions::INI_Parser_Table RenderOptions_INI_Table[] =
     { "Output_To_File",      kPOVAttrib_OutputToFile,       kPOVMSType_Bool },
 
     { "Palette",             kPOVAttrib_Palette,            kUseSpecialHandler },
+    { "Parse_Once",          kPOVAttrib_ParseOnce,          kPOVMSType_Bool },
     { "Pause_When_Done",     kPOVAttrib_PauseWhenDone,      kPOVMSType_Bool },
     { "Post_Frame_Command",  kPOVAttrib_PostFrameCommand,   kUseSpecialHandler },
     { "Post_Frame_Return",   kPOVAttrib_PostFrameCommand,   kUseSpecialHandler },
@@ -302,6 +303,7 @@ struct ProcessOptions::Cmd_Parser_Table RenderOptions_Cmd_Table[] =
     { "KFI", kPOVAttrib_InitialFrame,       kPOVMSType_Int,         kNoParameter },
     { "KF",  kPOVAttrib_FinalClock,         kPOVMSType_Float,       kNoParameter },
     { "KLA", kNoParameter,                  kNoParameter,           kPOVAttrib_ClocklessAnimation },
+    { "KPO", kNoParameter,                  kNoParameter,           kPOVAttrib_ParseOnce },
     { "K",   kPOVAttrib_Clock,              kPOVMSType_Float,       kNoParameter },
 
     { "L",   kPOVAttrib_LibraryPath,        kUseSpecialHandler,     kNoParameter },

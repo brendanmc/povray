@@ -66,6 +66,9 @@ class AnimationProcessing
         /// Get subset start frame number.
         POVMSInt GetSubsetStartFrame();
 
+        /// Get the initial frame number of the whole animation.
+        POVMSInt GetInitialFrame() { return initialFrame; }
+
         /// Get subset end frame number.
         POVMSInt GetSubsetEndFrame();
 

@@ -117,6 +117,9 @@ void Scene::StartParser(POVMS_Object& parseOptions)
 
     sceneData->defaultFileType = parseOptions.TryGetInt(kPOVAttrib_OutputFileType, DEFAULT_OUTPUT_FORMAT); // TODO - should get DEFAULT_OUTPUT_FORMAT from the front-end
     sceneData->clocklessAnimation = parseOptions.TryGetBool(kPOVAttrib_ClocklessAnimation, false); // TODO - experimental code
+    // Parse_Once: collect every camera in the scene so each animation frame can use its own.
+    if (parseOptions.TryGetBool(kPOVAttrib_ParseOnce, false))
+        sceneData->clocklessAnimation = true;
 
     sceneData->splitUnions = parseOptions.TryGetBool(kPOVAttrib_SplitUnions, false);
     sceneData->removeBounds = parseOptions.TryGetBool(kPOVAttrib_RemoveBounds, true);
